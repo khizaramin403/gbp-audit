@@ -1,12 +1,14 @@
+import re
 from contextlib import asynccontextmanager
 from typing import Annotated
 
 import openai
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
 from ai_advice import AdviceFormatError, get_advice
 from audit_models import ProfileInput
 from config import Settings, get_settings
+from pdf_report import build_pdf
 from report_models import AuditReport
 from scoring import score_profile
 
@@ -35,9 +37,8 @@ LLMDep = Annotated[openai.AsyncOpenAI, Depends(get_llm)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
-@app.post("/audit", response_model=AuditReport)
-async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditReport:
-    score = score_profile(profile)                       # Python decides the score
+async def build_report(profile: ProfileInput, llm: openai.AsyncOpenAI, s: Settings) -> AuditReport:
+    score = score_profile(profile)                          # Python decides the score
     try:
         advice = await get_advice(llm, s, profile, score)   # AI only writes the advice
     except AdviceFormatError:
@@ -47,7 +48,7 @@ async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditRepo
     except openai.RateLimitError:
         raise HTTPException(429, "The AI service is busy. Wait a minute and try again.")
     except openai.AuthenticationError:
-        raise HTTPException(500, "Server configuration error")   # wrong API key
+        raise HTTPException(500, "Server configuration error")
     except openai.APIConnectionError:
         raise HTTPException(503, "Cannot reach the AI service")
     except openai.APIStatusError:
@@ -61,4 +62,24 @@ async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditRepo
         label=score.label,
         findings=score.findings,
         advice=advice,
+    )
+
+
+@app.post("/audit", response_model=AuditReport)
+async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditReport:
+    return await build_report(profile, llm, s)
+
+
+@app.post(
+    "/audit/pdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def audit_pdf(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> Response:
+    report = await build_report(profile, llm, s)
+    slug = re.sub(r"[^a-z0-9]+", "-", report.business_name.lower()).strip("-") or "business"
+    return Response(
+        content=build_pdf(report),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="gbp-audit-{slug}.pdf"'},
     )
