@@ -20,7 +20,7 @@ class Settings(BaseSettings):
         "Use only the audit data you are given. Never invent facts and never promise rankings. "
         "Write in simple English."
     )
-
+    max_tokens: int = Field(default=3000, ge=1, le=8000)
 
 @lru_cache
 def get_settings() -> Settings:
