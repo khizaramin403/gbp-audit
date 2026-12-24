@@ -85,9 +85,6 @@ export function ReportView({ report, onNewAudit }) {
             </section>
           )}
         </div>
-        <p className="mt-8 text-sm text-muted">
-          This audit is based on the profile details supplied. Results are not guaranteed.
-        </p>
       </main>
     </>
   );

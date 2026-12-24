@@ -19,6 +19,11 @@
   --color-accent-deep: #0a5566;
   --color-accent-soft: #e2f2f5;
 
+  /* Footer street map */
+  --color-land: #dfeaea;
+  --color-water: #a9d5e0;
+  --color-park: #c3dfcb;
+
   /* Score bands */
   --color-weak: #b3261e;
   --color-weak-soft: #fce8e6;

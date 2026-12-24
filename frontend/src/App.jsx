@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import { AuditFormView } from "@/components/form/AuditFormView";
+import { Footer } from "@/components/layout/Footer";
 import { ReportView } from "@/components/report/ReportView";
 import { useAudit } from "@/hooks/useAudit";
 import { useAuditForm } from "@/hooks/useAuditForm";
@@ -25,6 +26,7 @@ export default function App() {
       ) : (
         <AuditFormView form={form} loading={audit.status === "loading"} error={audit.error} onSubmit={audit.run} focusHeading={returned} />
       )}
+      <Footer />
     </MotionConfig>
   );
 }
