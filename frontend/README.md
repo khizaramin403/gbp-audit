@@ -42,5 +42,12 @@ Everything in that file ends up in the browser, so never put a secret in it.
 
 ## Third-party UI
 
-Motion and anime.js are npm packages. `NumberTicker` and `BorderBeam` are adapted from Magic UI, `TextShimmer` from
-Motion Primitives, and `SpotlightCard` follows the React Bits idea. Fonts (Cabinet Grotesk, Switzer) load from Fontshare.
+Most of these sites offer copy-in source code instead of npm packages. Each adapted file in `src/components/ui/` names its source.
+
+- Magic UI: `Globe`, `NumberTicker`, `BorderBeam`
+- Motion Primitives: `TextEffect`, `TextShimmer`, `HighlightList`
+- Aceternity UI: `GlowInput`
+- Cult UI: `Button`
+- React Bits: `SpotlightCard` (own small version of the idea)
+- npm packages: Motion, anime.js (score dial), cobe (globe)
+- Fontshare: Cabinet Grotesk and Switzer fonts

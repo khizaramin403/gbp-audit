@@ -25,7 +25,7 @@ export function ProfilePreview({ values }) {
   const place = [values.category, values.city].map((text) => text.trim()).filter(Boolean).join(" in ");
 
   return (
-    <div>
+    <aside aria-label="Profile preview" className="sticky top-5 rounded-2xl border border-line bg-white p-6 shadow-xl shadow-panel/8 max-lg:hidden">
       <p className="font-display text-xl leading-tight font-extrabold wrap-anywhere">
         {values.business_name.trim() || "Your profile preview"}
       </p>
@@ -43,7 +43,7 @@ export function ProfilePreview({ values }) {
           <span className="text-muted tabular-nums">({Number(values.review_count).toLocaleString("en-US")})</span>
         )}
       </div>
-      <ul className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-4 text-sm lg:grid-cols-1">
+      <ul className="mt-4 space-y-2.5 border-t border-line pt-4 text-sm">
         {CHECKS.map(({ name, label }) => {
           const Icon = values[name] ? Check : Minus;
           return (
@@ -57,6 +57,6 @@ export function ProfilePreview({ values }) {
           );
         })}
       </ul>
-    </div>
+    </aside>
   );
 }

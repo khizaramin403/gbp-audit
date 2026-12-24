@@ -14,7 +14,7 @@ export function SpotlightCard({ as: Component = "div", className, children, ...p
   return (
     <Component
       onPointerMove={followPointer}
-      className={cn("group relative isolate overflow-hidden rounded-2xl border border-line bg-white", className)}
+      className={cn("group relative isolate overflow-hidden rounded-xl border border-line bg-white", className)}
       {...props}
     >
       <div

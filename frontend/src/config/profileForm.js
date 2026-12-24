@@ -5,65 +5,65 @@ export const SECTIONS = [
   {
     id: "business",
     title: "Business",
-    description: "Copy these exactly as they appear on the profile.",
+    description: "As shown on the profile",
     fields: [
       {
         name: "business_name", label: "Business name", type: "text", min: 2, max: 100,
-        placeholder: "Ali Auto Detailing", wide: true,
+        placeholder: "Ali Auto Detailing", help: "The public name.",
       },
       {
         name: "category", label: "Category", type: "text", min: 2, max: 60,
-        placeholder: "car detailing", help: "The main category under the name.",
+        placeholder: "car detailing", help: "Shown under the name.",
       },
       {
         name: "city", label: "City", type: "text", min: 2, max: 60,
-        placeholder: "Houston", help: "The city the business serves.",
+        placeholder: "Houston", help: "Where it operates.",
       },
     ],
   },
   {
     id: "trust",
     title: "Trust",
-    description: "What customers see before they decide to call.",
+    description: "What customers see first",
     fields: [
-      { name: "review_count", label: "Review count", type: "integer", min: 0, help: "Total number of reviews." },
+      { name: "review_count", label: "Review count", type: "integer", min: 0, help: "Total reviews." },
       {
         name: "rating", label: "Rating", type: "decimal", min: 1, max: 5, optional: true,
-        help: "1 to 5. Leave empty if there is none yet.",
+        help: "1 to 5, or leave empty.",
       },
       {
         name: "replies_in_last_10", label: "Owner replies", type: "integer", min: 0, max: 10,
-        help: "Of the last 10 reviews, how many got a reply.",
+        help: "Out of the last 10 reviews.",
       },
     ],
   },
   {
     id: "activity",
     title: "Activity",
-    description: "Signs that someone is looking after the profile.",
+    description: "Signs the profile is looked after",
     fields: [
       {
         name: "posts_last_30_days", label: "Recent posts", type: "integer", min: 0, max: 100,
-        help: "Posts in the last 30 days.",
+        help: "In the last 30 days.",
       },
-      { name: "photo_count", label: "Photos", type: "integer", min: 0, help: "Total photos on the profile." },
+      { name: "photo_count", label: "Photos", type: "integer", min: 0, help: "Total photos." },
       {
         name: "profile_age_months", label: "Profile age", type: "integer", min: 0, unit: "months",
-        help: "A rough estimate is fine.",
+        help: "An estimate is fine.",
       },
     ],
   },
   {
     id: "completeness",
     title: "Completeness",
-    description: "Switch on everything the profile already has.",
+    description: "Tap everything the profile already has",
     fields: [
       { name: "services_added", label: "Services listed", type: "boolean" },
       { name: "description_added", label: "Description added", type: "boolean" },
       { name: "hours_added", label: "Opening hours added", type: "boolean" },
       { name: "website_added", label: "Website linked", type: "boolean" },
       { name: "social_links_added", label: "Social links added", type: "boolean" },
-      { name: "booking_link_added", label: "Booking button or calendar link", type: "boolean" },
+      { name: "booking_link_added", label: "Booking or calendar link", type: "boolean" },
     ],
   },
 ];

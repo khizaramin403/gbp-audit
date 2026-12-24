@@ -12,7 +12,7 @@ export function BorderBeam({ size = 90, duration = 5, borderWidth = 2 }) {
       style={{ "--beam-width": `${borderWidth}px` }}
     >
       <motion.div
-        className="absolute aspect-square bg-linear-to-l from-accent via-water to-transparent motion-reduce:hidden"
+        className="absolute aspect-square bg-linear-to-l from-accent via-glow to-transparent motion-reduce:hidden"
         style={{ width: size, offsetPath: `rect(0 auto auto 0 round ${size}px)` }}
         animate={{ offsetDistance: ["0%", "100%"] }}
         transition={{ repeat: Infinity, ease: "linear", duration }}

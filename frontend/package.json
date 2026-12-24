@@ -12,6 +12,7 @@
   "dependencies": {
     "animejs": "^5.1.0",
     "clsx": "^2.1.1",
+    "cobe": "^0.6.4",
     "lucide-react": "^1.96.0",
     "motion": "^15.0.3",
     "react": "^19.3.1",

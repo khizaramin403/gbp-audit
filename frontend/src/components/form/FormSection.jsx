@@ -1,28 +1,29 @@
 import { Field } from "@/components/form/Field";
 import { Toggle } from "@/components/form/Toggle";
-import { cn } from "@/lib/utils";
-
-const COLUMNS = {
-  business: "sm:grid-cols-2",
-  trust: "sm:grid-cols-3",
-  activity: "sm:grid-cols-3",
-  completeness: "gap-y-3 sm:grid-cols-2",
-};
 
 export function FormSection({ section, form }) {
   const headingId = `section-${section.id}`;
+  const isToggles = section.fields[0].type === "boolean";
   return (
-    <section aria-labelledby={headingId} className="p-5 sm:p-7">
-      <h2 id={headingId} className="text-xl font-extrabold">{section.title}</h2>
-      <p className="mt-0.5 text-muted">{section.description}</p>
-      <div className={cn("mt-5 grid gap-x-4 gap-y-5", COLUMNS[section.id])}>
-        {section.fields.map((field) =>
-          field.type === "boolean" ? (
-            <Toggle key={field.name} field={field} checked={form.values[field.name]} error={form.errors[field.name]} onChange={form.change} />
-          ) : (
-            <Field key={field.name} field={field} value={form.values[field.name]} error={form.errors[field.name]} onChange={form.change} onBlur={form.blur} />
-          ),
-        )}
+    <section aria-labelledby={headingId} className="grid gap-x-8 gap-y-4 px-5 py-6 sm:px-8 xl:grid-cols-[11rem_minmax(0,1fr)]">
+      <div>
+        <h2 id={headingId} className="text-lg font-extrabold">{section.title}</h2>
+        <p className="mt-0.5 text-sm text-muted">{section.description}</p>
+      </div>
+      <div className={isToggles ? "flex flex-wrap gap-2" : "grid gap-x-4 gap-y-3 sm:grid-cols-3"}>
+        {section.fields.map((field) => {
+          const Control = isToggles ? Toggle : Field;
+          const value = form.values[field.name];
+          return (
+            <Control
+              key={field.name}
+              field={field}
+              error={form.errors[field.name]}
+              onChange={form.change}
+              {...(isToggles ? { checked: value } : { value, onBlur: form.blur })}
+            />
+          );
+        })}
       </div>
     </section>
   );
