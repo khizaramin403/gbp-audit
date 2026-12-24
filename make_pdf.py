@@ -1,5 +1,6 @@
 import httpx
 
+
 sample = {
     "business_name": "Ali Auto Detailing",
     "category": "car detailing",

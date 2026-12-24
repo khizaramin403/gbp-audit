@@ -12,6 +12,8 @@ from pdf_report import build_pdf
 from report_models import AuditReport
 from scoring import score_profile
 
+from fastapi.middleware.cors import CORSMiddleware
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,6 +29,20 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="GBP Audit API", lifespan=lifespan)
+
+# Allows the React dev server to call this API. Change the origins before deploying.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+    expose_headers=["Content-Disposition"],   # lets the frontend read the PDF file name
+)
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 def get_llm(request: Request) -> openai.AsyncOpenAI:
