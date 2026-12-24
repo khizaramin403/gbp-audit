@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cabinet Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Switzer", "Segoe UI", system-ui, sans-serif;
+
+  /* Street-map palette: land, water, park, road */
+  --color-land: #e3ebe4;
+  --color-water: #b5d5e2;
+  --color-park: #c6dfc3;
+  --color-page: #f3f6f4;
+  --color-line: #d5ded8;
+  --color-field: #7d8b86;
+
+  --color-ink: #14231f;
+  --color-muted: #51605b;
+  --color-accent: #1f45c4;
+  --color-accent-deep: #17359a;
+  --color-accent-soft: #e6ebfb;
+
+  /* Score bands */
+  --color-weak: #b3261e;
+  --color-weak-soft: #fce8e6;
+  --color-average: #8a5200;
+  --color-average-mark: #dd8b0f;
+  --color-average-soft: #fdf0d3;
+  --color-strong: #17693a;
+  --color-strong-mark: #259152;
+  --color-strong-soft: #dff3e6;
+}
+
+@layer base {
+  body {
+    @apply min-h-dvh bg-page font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-balance;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Headings that receive focus from script only announce the new view */
+  h1[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
