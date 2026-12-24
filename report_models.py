@@ -1,6 +1,9 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
-from scoring import Finding
+from scoring import Finding 
+
 
 
 class GapAdvice(BaseModel):
