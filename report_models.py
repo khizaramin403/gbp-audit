@@ -23,6 +23,6 @@ class AuditReport(BaseModel):
     category: str
     city: str
     score: int
-    label: str
+    label: Literal["weak", "average", "strong"]
     findings: list[Finding]      # all areas, used later for the PDF
     advice: AIAdvice
