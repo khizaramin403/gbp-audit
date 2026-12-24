@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,15 +29,22 @@ class SiteSettings(BaseSettings):
 
     # Comma-separated website addresses that may call this API
     allowed_origins: str = "http://localhost:5173,http://localhost:3000"
-    guest_daily_limit: int = Field(default=2, ge=0)      # audits per visitor per day
+    guest_daily_limit: int = Field(default=2, ge=0)      # audits per day without an account
+    user_daily_limit: int = Field(default=10, ge=0)      # audits per day for a signed-in user
     site_daily_limit: int = Field(default=100, ge=0)     # audits per day for all visitors together
     database_url: SecretStr | None = None
     ip_hash_secret: SecretStr = SecretStr("local-development-only")
+    clerk_publishable_key: str = ""                      # empty means no login
     vercel: bool = False                                 # Vercel sets VERCEL=1 by itself
 
     @property
     def origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
+
+    @field_validator("clerk_publishable_key")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
 
     @model_validator(mode="after")
     def _require_live_settings(self) -> "SiteSettings":

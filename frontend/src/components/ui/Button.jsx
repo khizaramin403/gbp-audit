@@ -10,6 +10,7 @@ const VARIANTS = {
     outer: "bg-linear-to-b from-white to-[#bcd6db]",
     inner: "bg-linear-to-b from-white to-[#e4f1f3] text-ink group-hover/button:to-white",
   },
+  danger: { outer: "bg-weak", inner: "bg-weak text-white group-hover/button:bg-[#8f1d17]" },
   ghost: { outer: "", inner: "text-accent group-hover/button:bg-accent-soft" },
   ghostDark: { outer: "bg-panel-line", inner: "bg-panel text-white group-hover/button:bg-panel-line" },
 };

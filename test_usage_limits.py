@@ -13,8 +13,9 @@ from pydantic import ValidationError
 
 import main
 from config import SiteSettings
+from db import Database, clean_url
 from report_models import AIAdvice
-from usage_limits import MemoryUsageStore, PostgresUsageStore, _clean_url, today, visitor_key
+from usage_limits import MemoryUsageStore, PostgresUsageStore, guest_key, today
 
 DB_URL = os.environ.get("TEST_DATABASE_URL")
 DAY = today()
@@ -30,23 +31,23 @@ PROFILE = {
 def store(request):
     if request.param == "memory":
         return MemoryUsageStore()
-    db = PostgresUsageStore(DB_URL)
+    db = Database(DB_URL)
+    usage = PostgresUsageStore(db)
 
     async def reset():
-        await db.setup()
-        conn = await db._connect()
-        await conn.execute("TRUNCATE audit_usage")
-        await conn.close()
+        await usage.setup()
+        async with db.connect() as conn:
+            await conn.execute("TRUNCATE audit_usage")
 
     asyncio.run(reset())
-    return db
+    return usage
 
 
 def test_guest_limit_refund_and_new_day(store):
     async def run():
         assert await store.reserve("a", DAY, 2, 100) is None
         assert await store.reserve("a", DAY, 2, 100) is None
-        assert await store.reserve("a", DAY, 2, 100) == "guest_limit"
+        assert await store.reserve("a", DAY, 2, 100) == "visitor_limit"
         assert await store.reserve("b", DAY, 2, 100) is None
         assert await store.reserve("a", DAY + timedelta(days=1), 2, 100) is None
         await store.refund("a", DAY)
@@ -60,7 +61,7 @@ def test_site_limit_does_not_use_up_the_guests_audits(store):
         assert await store.reserve("a", DAY, 2, 1) is None
         assert await store.reserve("b", DAY, 2, 1) == "site_limit"
         assert await store.reserve("b", DAY, 1, 5) is None
-        assert await store.reserve("c", DAY, 0, 5) == "guest_limit"
+        assert await store.reserve("c", DAY, 0, 5) == "visitor_limit"
 
     asyncio.run(run())
 
@@ -73,15 +74,15 @@ def test_parallel_requests_cannot_pass_the_limit(store):
     asyncio.run(run())
 
 
-def test_visitor_key_hides_the_ip_and_groups_ipv6():
-    assert "1.2.3.4" not in visitor_key("1.2.3.4", "s")
-    assert visitor_key("1.2.3.4", "s") != visitor_key("1.2.3.5", "s")
-    assert visitor_key("2001:db8::1", "s") == visitor_key("2001:db8::2", "s")
-    assert visitor_key("unknown", "s")
+def test_guest_key_hides_the_ip_and_groups_ipv6():
+    assert "1.2.3.4" not in guest_key("1.2.3.4", "s")
+    assert guest_key("1.2.3.4", "s") != guest_key("1.2.3.5", "s")
+    assert guest_key("2001:db8::1", "s") == guest_key("2001:db8::2", "s")
+    assert guest_key("unknown", "s")
 
 
 def test_neon_url_is_cleaned():
-    assert _clean_url("postgresql://u:p@h/db?sslmode=require&channel_binding=require") == "postgresql://u:p@h/db?sslmode=require"
+    assert clean_url("postgresql://u:p@h/db?sslmode=require&channel_binding=require") == "postgresql://u:p@h/db?sslmode=require"
 
 
 def test_vercel_needs_a_database_and_a_secret(monkeypatch):
@@ -133,5 +134,5 @@ def test_failed_and_invalid_audits_are_not_counted(client, monkeypatch):
 
 
 def test_database_outage_gives_503(client):
-    client.app.state.usage = PostgresUsageStore("postgresql://x@127.0.0.1:1/x")
+    client.app.state.usage = PostgresUsageStore(Database("postgresql://x@127.0.0.1:1/x"))
     assert client.post("/audit", json=PROFILE).status_code == 503

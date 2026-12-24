@@ -37,7 +37,10 @@ Everything in that file ends up in the browser, so never put a secret in it.
 
 - `src/config/profileForm.js`: every form field and its limits. Change a rule here and the form, validation and request follow.
 - `src/lib/`: API client, validation, scoring colors.
-- `src/hooks/`: form state, audit request, PDF download.
+- `src/hooks/`: form state, audit request, saved audits, PDF download.
+- `src/pages/`: one file per page. A new page also needs a rewrite in `vercel.json`.
+- `src/auth/`: login. Only `clerk.jsx` talks to Clerk. Without a key the site runs in guest mode.
+- `src/session/`: keeps the form and current result while moving between pages.
 - `src/components/`: `form/`, `report/`, `layout/`, and shared `ui/`.
 
 ## Third-party UI

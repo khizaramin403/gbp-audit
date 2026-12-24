@@ -1,12 +1,33 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EMPTY_VALUES, FIELDS, SAMPLE_VALUES } from "@/config/profileForm";
 import { buildPayload, validateField, validateProfile } from "@/lib/validation";
 
 const FIELD_BY_NAME = Object.fromEntries(FIELDS.map((field) => [field.name, field]));
 
+const STORAGE_KEY = "gbp-audit-form";
+
+// Signing in with Google reloads the page. This keeps what was typed until the tab is closed.
+function loadValues() {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(STORAGE_KEY)) ?? {};
+    const usable = Object.entries(stored).filter(([name, value]) => typeof value === typeof EMPTY_VALUES[name]);
+    return { ...EMPTY_VALUES, ...Object.fromEntries(usable) };
+  } catch {
+    return EMPTY_VALUES;
+  }
+}
+
 export function useAuditForm() {
-  const [values, setValues] = useState(EMPTY_VALUES);
+  const [values, setValues] = useState(loadValues);
   const [errors, setErrors] = useState({});
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(values));
+    } catch {
+      // Storage is blocked or full: the form still works, it just forgets on reload
+    }
+  }, [values]);
 
   const setError = useCallback((name, message) => {
     setErrors(({ [name]: _previous, ...rest }) => (message ? { ...rest, [name]: message } : rest));

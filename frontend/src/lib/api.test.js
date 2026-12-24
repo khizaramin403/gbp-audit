@@ -23,9 +23,14 @@ describe("error handling", () => {
     },
   );
 
-  it.each(["guest_limit", "site_limit"])("tells the %s apart from a busy AI service", async (code) => {
+  it.each(["guest_limit", "user_limit", "site_limit"])("tells the %s apart from a busy AI service", async (code) => {
     mockFetch(respond({ detail: { code, message: "x" } }, { status: 429 }));
     await expect(createAudit({})).rejects.toMatchObject({ kind: code, message: expect.stringContaining("tomorrow") });
+  });
+
+  it.each([[401, "session"], [404, "not_found"]])("maps %i to %s", async (status, kind) => {
+    mockFetch(respond({}, { status }));
+    await expect(createAudit({})).rejects.toMatchObject({ kind });
   });
 
   it("maps 422 messages to field names", async () => {
@@ -46,6 +51,16 @@ describe("error handling", () => {
   it("reports a server error when a crash hides the response but the server is up", async () => {
     mockFetch(new TypeError("failed"), respond({ status: "ok" }));
     await expect(createAudit({})).rejects.toMatchObject({ kind: "server" });
+  });
+});
+
+describe("sign-in", () => {
+  it("sends the token only when there is one, and returns the saved id", async () => {
+    const mock = mockFetch(respond({ score: 1 }, { headers: { "X-Audit-Id": "abc" } }), respond({ score: 1 }));
+    expect(await createAudit({}, async () => "token")).toEqual({ report: { score: 1 }, savedId: "abc" });
+    expect((await createAudit({}, async () => null)).savedId).toBeNull();
+    expect(mock.mock.calls[0][1].headers.Authorization).toBe("Bearer token");
+    expect(mock.mock.calls[1][1].headers.Authorization).toBeUndefined();
   });
 });
 

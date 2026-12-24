@@ -10,13 +10,10 @@ import ipaddress
 from collections import Counter
 from datetime import UTC, date, datetime
 from typing import Literal, Protocol
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-import asyncpg
+from db import CREATE_RACE_ERRORS, Database
 
-LimitName = Literal["guest_limit", "site_limit"]
-# What a database outage can raise
-STORE_ERRORS = (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError)
+LimitName = Literal["visitor_limit", "site_limit"]
 SITE_KEY = "site"
 KEEP_DAYS = 7
 
@@ -25,7 +22,7 @@ def today() -> date:
     return datetime.now(UTC).date()
 
 
-def visitor_key(ip: str, secret: str) -> str:
+def guest_key(ip: str, secret: str) -> str:
     try:
         address = ipaddress.ip_address(ip)
         if address.version == 6:                         # one home gets a whole /64 block, so count it as one
@@ -39,7 +36,7 @@ def visitor_key(ip: str, secret: str) -> str:
 class UsageStore(Protocol):
     async def setup(self) -> None: ...
 
-    async def reserve(self, visitor: str, day: date, guest_limit: int, site_limit: int) -> LimitName | None:
+    async def reserve(self, visitor: str, day: date, visitor_limit: int, site_limit: int) -> LimitName | None:
         """Counts one audit. Returns the limit that blocked it, or None when it may run."""
 
     async def refund(self, visitor: str, day: date) -> None:
@@ -53,10 +50,10 @@ class MemoryUsageStore:
     async def setup(self) -> None:
         pass
 
-    async def reserve(self, visitor: str, day: date, guest_limit: int, site_limit: int) -> LimitName | None:
+    async def reserve(self, visitor: str, day: date, visitor_limit: int, site_limit: int) -> LimitName | None:
         # No await in here, so two requests cannot interleave
-        if self._counts[visitor, day] >= guest_limit:
-            return "guest_limit"
+        if self._counts[visitor, day] >= visitor_limit:
+            return "visitor_limit"
         if self._counts[SITE_KEY, day] >= site_limit:
             return "site_limit"
         self._counts[visitor, day] += 1
@@ -68,25 +65,12 @@ class MemoryUsageStore:
             self._counts[key, day] = max(0, self._counts[key, day] - 1)
 
 
-def _clean_url(url: str) -> str:
-    # Neon adds channel_binding to its URLs, which asyncpg would send on as an unknown server setting
-    parts = urlsplit(url)
-    query = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
-    return urlunsplit(parts._replace(query=urlencode(query)))
-
-
 class PostgresUsageStore:
-    def __init__(self, url: str) -> None:
-        self._url = _clean_url(url)
-
-    async def _connect(self) -> asyncpg.Connection:
-        # One short connection per call: idle ones do not survive between serverless requests.
-        # Pooled URLs (PgBouncer) cannot keep prepared statements, so the cache is off.
-        return await asyncpg.connect(self._url, statement_cache_size=0, timeout=10, command_timeout=10)
+    def __init__(self, db: Database) -> None:
+        self._db = db
 
     async def setup(self) -> None:
-        conn = await self._connect()
-        try:
+        async with self._db.connect() as conn:
             try:
                 await conn.execute(
                     """CREATE TABLE IF NOT EXISTS audit_usage (
@@ -96,19 +80,16 @@ class PostgresUsageStore:
                            PRIMARY KEY (visitor, day)
                        )"""
                 )
-            except (asyncpg.UniqueViolationError, asyncpg.DuplicateTableError):
-                pass                                     # another copy created it at the same moment
+            except CREATE_RACE_ERRORS:
+                pass
             await conn.execute("DELETE FROM audit_usage WHERE day < $1::date - $2::int", today(), KEEP_DAYS)
-        finally:
-            await conn.close()
 
-    async def reserve(self, visitor: str, day: date, guest_limit: int, site_limit: int) -> LimitName | None:
-        conn = await self._connect()
-        try:
+    async def reserve(self, visitor: str, day: date, visitor_limit: int, site_limit: int) -> LimitName | None:
+        async with self._db.connect() as conn:
             transaction = conn.transaction()
             await transaction.start()
             for key, limit, name in (
-                (visitor, guest_limit, "guest_limit"),
+                (visitor, visitor_limit, "visitor_limit"),
                 (SITE_KEY, site_limit, "site_limit"),
             ):
                 # One statement checks and counts, so parallel requests cannot slip past the limit
@@ -124,17 +105,12 @@ class PostgresUsageStore:
                     return name
             await transaction.commit()
             return None
-        finally:
-            await conn.close()
 
     async def refund(self, visitor: str, day: date) -> None:
-        conn = await self._connect()
-        try:
-            # Same order as reserve (guest first), so the two can never deadlock
+        async with self._db.connect() as conn:
+            # Same order as reserve (visitor first), so the two can never deadlock
             for key in (visitor, SITE_KEY):
                 await conn.execute(
                     "UPDATE audit_usage SET count = count - 1 WHERE visitor = $1 AND day = $2 AND count > 0",
                     key, day,
                 )
-        finally:
-            await conn.close()

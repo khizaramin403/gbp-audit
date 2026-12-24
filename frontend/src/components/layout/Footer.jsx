@@ -1,4 +1,5 @@
 import { ArrowUp } from "lucide-react";
+import { Link } from "react-router";
 import { Brand } from "@/components/layout/Brand";
 import { StreetMap } from "@/components/layout/StreetMap";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +22,8 @@ export function Footer() {
         </p>
         <Button variant="light" icon={ArrowUp} onClick={backToTop} className="mt-6">Back to top</Button>
         <p className="mt-8 max-w-sm text-sm text-ink/75">
-          © {new Date().getFullYear()} GBP Audit. Not affiliated with Google.
+          © {new Date().getFullYear()} GBP Audit. Not affiliated with Google.{" "}
+          <Link to="/privacy" className="rounded-sm font-medium text-ink underline underline-offset-4">Privacy</Link>
         </p>
       </div>
     </footer>

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Download, RotateCcw } from "lucide-react";
-import { Brand } from "@/components/layout/Brand";
+import { TopBar } from "@/components/layout/TopBar";
 import { FixCard } from "@/components/report/FixCard";
 import { ScoreBreakdown } from "@/components/report/ScoreBreakdown";
 import { ScoreDial } from "@/components/report/ScoreDial";
@@ -9,7 +9,7 @@ import { ErrorBanner } from "@/components/ui/ErrorBanner";
 import { usePdfDownload } from "@/hooks/usePdfDownload";
 import { cn } from "@/lib/utils";
 
-export function ReportView({ report, onNewAudit }) {
+export function ReportView({ report, note, onNewAudit }) {
   const headingRef = useRef(null);
   const pdf = usePdfDownload(report);
   const { advice, findings } = report;
@@ -25,24 +25,22 @@ export function ReportView({ report, onNewAudit }) {
   return (
     <>
       <header className="on-dark bg-panel text-white">
-        <div className="mx-auto max-w-6xl px-5 pt-5 pb-10 sm:px-8 sm:pb-12">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <Brand />
-            <div className="flex gap-2.5 max-sm:w-full max-sm:*:flex-1">
-              <Button variant="ghostDark" icon={RotateCcw} onClick={onNewAudit}>New audit</Button>
-              <Button variant="light" icon={Download} loading={pdf.downloading} disabled={pdf.downloading} onClick={pdf.download}>
-                {pdf.downloading ? "Preparing PDF" : "Download PDF"}
-              </Button>
-            </div>
-          </div>
-          <ErrorBanner className="mt-4" message={pdf.error && `PDF not downloaded. ${pdf.error.message}`} />
-
-          <div className="mt-9 grid gap-x-14 gap-y-8 md:grid-cols-[auto_minmax(0,1fr)]">
+        <div className="mx-auto max-w-7xl px-5 pt-5 pb-10 sm:px-8 sm:pb-12">
+          <TopBar />
+          <div className="mt-8 grid gap-x-14 gap-y-8 md:grid-cols-[auto_minmax(0,1fr)]">
             <div className="min-w-0 md:col-start-2">
               <h1 ref={headingRef} tabIndex={-1} className="text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere sm:text-4xl">
                 {report.business_name}
               </h1>
               <p className="mt-1 text-panel-muted wrap-anywhere">Audit for {report.category} in {report.city}</p>
+              {note && <p className="mt-1 text-sm text-panel-muted">{note}</p>}
+              <div className="mt-7 flex gap-2.5 max-sm:*:flex-1">
+                <Button variant="ghostDark" icon={RotateCcw} onClick={onNewAudit}>New audit</Button>
+                <Button variant="light" icon={Download} loading={pdf.downloading} disabled={pdf.downloading} onClick={pdf.download}>
+                  {pdf.downloading ? "Preparing PDF" : "Download PDF"}
+                </Button>
+              </div>
+              <ErrorBanner className="mt-5" message={pdf.error && `PDF not downloaded. ${pdf.error.message}`} />
             </div>
             <div className="md:col-start-1 md:row-span-2 md:row-start-1">
               <ScoreDial score={report.score} label={report.label} />
@@ -67,7 +65,7 @@ export function ReportView({ report, onNewAudit }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
         <div className={cn("grid items-start gap-x-8 gap-y-9", hasFixes && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
           <section aria-labelledby="breakdown" className="rounded-xl border border-line bg-white p-5">
             <h2 id="breakdown" className="mb-1.5 text-xl font-extrabold">Score breakdown</h2>

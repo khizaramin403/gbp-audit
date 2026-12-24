@@ -1,6 +1,6 @@
 import { Suspense, lazy } from "react";
 import { ArrowDown } from "lucide-react";
-import { Brand } from "@/components/layout/Brand";
+import { TopBar } from "@/components/layout/TopBar";
 import { Button } from "@/components/ui/Button";
 import { TextEffect } from "@/components/ui/TextEffect";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -13,7 +13,7 @@ export function Hero({ headingRef, onStart }) {
   return (
     <header className="on-dark relative isolate overflow-hidden bg-panel text-white">
       <div className="relative mx-auto max-w-7xl px-5 pt-6 pb-28 sm:px-8 lg:pb-40">
-        <Brand />
+        <TopBar />
         <h1 ref={headingRef} tabIndex={-1} className="mt-12 max-w-xl text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl lg:mt-20 lg:text-6xl">
           <TextEffect>Audit a Google Business Profile</TextEffect>
         </h1>

@@ -1,32 +1,42 @@
-import { useState } from "react";
-import { MotionConfig, motion } from "motion/react";
-import { AuditFormView } from "@/components/form/AuditFormView";
+import { useEffect } from "react";
+import { MotionConfig } from "motion/react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router";
+import { AccountProvider } from "@/auth/account";
 import { Footer } from "@/components/layout/Footer";
-import { ReportView } from "@/components/report/ReportView";
-import { useAudit } from "@/hooks/useAudit";
-import { useAuditForm } from "@/hooks/useAuditForm";
+import AuditsPage from "@/pages/AuditsPage";
+import HomePage from "@/pages/HomePage";
+import NotFoundPage from "@/pages/NotFoundPage";
+import PrivacyPage from "@/pages/PrivacyPage";
+import SavedAuditPage from "@/pages/SavedAuditPage";
+import { AuditSessionProvider } from "@/session/AuditSession";
 
-export default function App() {
-  const form = useAuditForm(); // lives here so the values survive the results view
-  const audit = useAudit({ onFieldErrors: form.setErrors });
-  const [returned, setReturned] = useState(false);
-
-  const newAudit = () => {
-    setReturned(true);
-    audit.reset();
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
-  };
+  }, [pathname]);
+  return null;
+}
 
+// A new page with its own address also needs a rewrite in vercel.json.
+export default function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      {audit.report ? (
-        <motion.div key="report" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-          <ReportView report={audit.report} onNewAudit={newAudit} />
-        </motion.div>
-      ) : (
-        <AuditFormView form={form} loading={audit.status === "loading"} error={audit.error} onSubmit={audit.run} focusHeading={returned} />
-      )}
-      <Footer />
-    </MotionConfig>
+    <AccountProvider>
+      <MotionConfig reducedMotion="user">
+        <BrowserRouter>
+          <AuditSessionProvider>
+            <ScrollToTop />
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/audits" element={<AuditsPage />} />
+              <Route path="/audits/:id" element={<SavedAuditPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+            <Footer />
+          </AuditSessionProvider>
+        </BrowserRouter>
+      </MotionConfig>
+    </AccountProvider>
   );
 }

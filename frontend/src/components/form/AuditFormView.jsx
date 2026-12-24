@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ArrowRight, WandSparkles } from "lucide-react";
+import { useAccount } from "@/auth/context";
 import { FormSection } from "@/components/form/FormSection";
 import { ProfilePreview } from "@/components/form/ProfilePreview";
 import { Hero } from "@/components/layout/Hero";
@@ -15,6 +16,7 @@ function focusFirstError(errors) {
 }
 
 export function AuditFormView({ form, loading, error, onSubmit, focusHeading }) {
+  const { enabled } = useAccount();
   const headingRef = useRef(null);
   const formRef = useRef(null);
   const needsErrorFocus = useRef(false);
@@ -69,7 +71,7 @@ export function AuditFormView({ form, loading, error, onSubmit, focusHeading }) 
           </fieldset>
 
           <div className="space-y-3 rounded-b-2xl border-t border-line bg-page/70 px-5 py-4 sm:px-8">
-            <ErrorBanner message={error?.message} />
+            <ErrorBanner message={error?.kind === "guest_limit" && enabled ? `${error.message}, or sign in for more` : error?.message} />
             <div className="flex flex-col gap-3 sm:flex-row-reverse sm:items-center">
               <Button type="submit" icon={ArrowRight} loading={loading} disabled={loading} className="min-h-11 sm:w-44">
                 {loading ? "Analyzing" : "Run audit"}

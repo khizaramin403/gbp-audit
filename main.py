@@ -3,19 +3,24 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
+from uuid import UUID
 
 import openai
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 
 from ai_advice import AdviceFormatError, get_advice
 from audit_models import ProfileInput
+from auth import AuthUnavailable, ClerkAuth, InvalidToken
 from config import Settings, get_settings, get_site_settings
+from db import STORE_ERRORS, Database
 from pdf_report import build_pdf
 from report_models import AuditReport
+from saved_audits import AuditPage, AuditStore, MemoryAuditStore, PostgresAuditStore, SavedAudit
 from scoring import score_profile
-from usage_limits import STORE_ERRORS, MemoryUsageStore, PostgresUsageStore, UsageStore, today, visitor_key
+from usage_limits import MemoryUsageStore, PostgresUsageStore, UsageStore, guest_key, today
 
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 
 logger = logging.getLogger(__name__)
@@ -31,9 +36,13 @@ async def lifespan(app: FastAPI):
         timeout=s.timeout,
         max_retries=s.max_retries,
     )
-    db = site.database_url
-    app.state.usage = PostgresUsageStore(db.get_secret_value()) if db else MemoryUsageStore()
+    db = Database(site.database_url.get_secret_value()) if site.database_url else None
+    app.state.usage = PostgresUsageStore(db) if db else MemoryUsageStore()
+    app.state.audits = PostgresAuditStore(db) if db else MemoryAuditStore()
     await app.state.usage.setup()
+    await app.state.audits.setup()
+    key = site.clerk_publishable_key
+    app.state.auth = ClerkAuth(key, site.origins) if key else None
     yield
     await app.state.llm.close()
 
@@ -44,10 +53,19 @@ app = FastAPI(title="GBP Audit API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=site.origins,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-    expose_headers=["Content-Disposition"],   # lets the frontend read the PDF file name
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["Content-Disposition", "X-Audit-Id"],   # lets the frontend read these
 )
+
+
+async def store_error(request: Request, error: Exception) -> JSONResponse:
+    logger.error("Database error on %s", request.url.path, exc_info=error)
+    return JSONResponse({"detail": UNAVAILABLE}, 503)
+
+
+for error_type in STORE_ERRORS:
+    app.add_exception_handler(error_type, store_error)
 
 
 @app.get("/health")
@@ -62,8 +80,17 @@ def get_llm(request: Request) -> openai.AsyncOpenAI:
 LLMDep = Annotated[openai.AsyncOpenAI, Depends(get_llm)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
+
+def get_audits(request: Request) -> AuditStore:
+    return request.app.state.audits
+
+
+AuditsDep = Annotated[AuditStore, Depends(get_audits)]
+
+UNAVAILABLE = "The service is unavailable. Please try again."
 LIMIT_MESSAGES = {
     "guest_limit": "You have used today's free audits. Come back tomorrow.",
+    "user_limit": "You have used all of today's audits. Come back tomorrow.",
     "site_limit": "All free audits for today are used up. Come back tomorrow.",
 }
 
@@ -77,18 +104,52 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-async def count_audit(request: Request) -> AsyncIterator[None]:
+async def optional_user(request: Request) -> str | None:
+    """The signed-in user's ID, or None for a guest. A bad token is an error, not a guest."""
+    auth: ClerkAuth | None = request.app.state.auth
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if auth is None or not scheme:
+        return None
+    if scheme.lower() != "bearer":
+        raise HTTPException(401, "Sign in again")
+    try:
+        return await auth.user_id(token)
+    except InvalidToken:
+        raise HTTPException(401, "Sign in again")
+    except AuthUnavailable:
+        logger.exception("Could not load the sign-in keys")
+        raise HTTPException(503, UNAVAILABLE)
+
+
+OptionalUser = Annotated[str | None, Depends(optional_user)]
+
+
+async def require_user(user: OptionalUser) -> str:
+    if user is None:
+        raise HTTPException(401, "Sign in first")
+    return user
+
+
+User = Annotated[str, Depends(require_user)]
+
+
+async def count_audit(request: Request, user: OptionalUser) -> AsyncIterator[None]:
     """Counts one audit against the daily limits and gives it back if the audit fails."""
     usage: UsageStore = request.app.state.usage
-    visitor = visitor_key(client_ip(request), site.ip_hash_secret.get_secret_value())
+    if user:
+        visitor, limit, limit_code = f"user:{user}", site.user_daily_limit, "user_limit"
+    else:
+        visitor = guest_key(client_ip(request), site.ip_hash_secret.get_secret_value())
+        limit, limit_code = site.guest_daily_limit, "guest_limit"
     day = today()
     try:
-        blocked = await usage.reserve(visitor, day, site.guest_daily_limit, site.site_daily_limit)
+        blocked = await usage.reserve(visitor, day, limit, site.site_daily_limit)
     except STORE_ERRORS:
         logger.exception("Could not check the usage limits")
-        raise HTTPException(503, "The service is unavailable. Please try again.")
+        raise HTTPException(503, UNAVAILABLE)
     if blocked:
-        raise HTTPException(429, {"code": blocked, "message": LIMIT_MESSAGES[blocked]})
+        code = limit_code if blocked == "visitor_limit" else blocked
+        raise HTTPException(429, {"code": code, "message": LIMIT_MESSAGES[code]})
     try:
         yield
     except Exception:
@@ -131,8 +192,45 @@ async def build_report(profile: ProfileInput, llm: openai.AsyncOpenAI, s: Settin
 
 
 @app.post("/audit", response_model=AuditReport, dependencies=[CountAudit])
-async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditReport:
-    return await build_report(profile, llm, s)
+async def audit(
+    profile: ProfileInput, llm: LLMDep, s: SettingsDep, user: OptionalUser, audits: AuditsDep, response: Response
+) -> AuditReport:
+    report = await build_report(profile, llm, s)
+    if user:
+        try:
+            response.headers["X-Audit-Id"] = str(await audits.save(user, report))
+        except STORE_ERRORS:                                # the user still gets the report, just not saved
+            logger.exception("Could not save the audit")
+    return report
+
+
+@app.get("/audits")
+async def list_audits(
+    user: User,
+    audits: AuditsDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> AuditPage:
+    return await audits.page(user, limit, offset)
+
+
+@app.get("/audits/{audit_id}")
+async def get_audit(audit_id: UUID, user: User, audits: AuditsDep) -> SavedAudit:
+    saved = await audits.get(user, audit_id)
+    if saved is None:
+        raise HTTPException(404, "Audit not found")
+    return saved
+
+
+@app.delete("/audits/{audit_id}", status_code=204)
+async def delete_audit(audit_id: UUID, user: User, audits: AuditsDep) -> None:
+    if not await audits.delete(user, audit_id):
+        raise HTTPException(404, "Audit not found")
+
+
+@app.delete("/audits", status_code=204)
+async def delete_all_audits(user: User, audits: AuditsDep) -> None:
+    await audits.delete_all(user)
 
 
 def pdf_response(report: AuditReport) -> Response:
