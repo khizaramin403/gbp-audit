@@ -86,16 +86,20 @@ async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditRepo
     return await build_report(profile, llm, s)
 
 
-@app.post(
-    "/audit/pdf",
-    response_class=Response,
-    responses={200: {"content": {"application/pdf": {}}}},
-)
-async def audit_pdf(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> Response:
-    report = await build_report(profile, llm, s)
+def pdf_response(report: AuditReport) -> Response:
     slug = re.sub(r"[^a-z0-9]+", "-", report.business_name.lower()).strip("-") or "business"
     return Response(
         content=build_pdf(report),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="gbp-audit-{slug}.pdf"'},
     )
+
+
+@app.post("/audit/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+async def audit_pdf(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> Response:
+    return pdf_response(await build_report(profile, llm, s))
+
+
+@app.post("/report/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+async def report_pdf(report: AuditReport) -> Response:
+    return pdf_response(report)
