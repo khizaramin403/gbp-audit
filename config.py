@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,38 @@ class Settings(BaseSettings):
         "Write in simple English."
     )
     max_tokens: int = Field(default=3000, ge=1, le=8000)
+
+
+class SiteSettings(BaseSettings):
+    # Everything about running the site itself. No prefix: DATABASE_URL and VERCEL are standard names
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Comma-separated website addresses that may call this API
+    allowed_origins: str = "http://localhost:5173,http://localhost:3000"
+    guest_daily_limit: int = Field(default=2, ge=0)      # audits per visitor per day
+    site_daily_limit: int = Field(default=100, ge=0)     # audits per day for all visitors together
+    database_url: SecretStr | None = None
+    ip_hash_secret: SecretStr = SecretStr("local-development-only")
+    vercel: bool = False                                 # Vercel sets VERCEL=1 by itself
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _require_live_settings(self) -> "SiteSettings":
+        # Stop with a clear message instead of going live with limits that do not work
+        if self.vercel:
+            missing = [n for n in ("database_url", "ip_hash_secret") if n not in self.model_fields_set or not getattr(self, n)]
+            if missing:
+                raise ValueError(f"Set these environment variables on Vercel: {', '.join(missing).upper()}")
+        return self
+
+
+@lru_cache
+def get_site_settings() -> SiteSettings:
+    return SiteSettings()
+
 
 @lru_cache
 def get_settings() -> Settings:

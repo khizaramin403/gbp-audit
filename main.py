@@ -1,4 +1,6 @@
+import logging
 import re
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -7,12 +9,17 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
 from ai_advice import AdviceFormatError, get_advice
 from audit_models import ProfileInput
-from config import Settings, get_settings
+from config import Settings, get_settings, get_site_settings
 from pdf_report import build_pdf
 from report_models import AuditReport
 from scoring import score_profile
+from usage_limits import STORE_ERRORS, MemoryUsageStore, PostgresUsageStore, UsageStore, today, visitor_key
 
 from fastapi.middleware.cors import CORSMiddleware
+
+
+logger = logging.getLogger(__name__)
+site = get_site_settings()
 
 
 @asynccontextmanager
@@ -24,16 +31,19 @@ async def lifespan(app: FastAPI):
         timeout=s.timeout,
         max_retries=s.max_retries,
     )
+    db = site.database_url
+    app.state.usage = PostgresUsageStore(db.get_secret_value()) if db else MemoryUsageStore()
+    await app.state.usage.setup()
     yield
     await app.state.llm.close()
 
 
 app = FastAPI(title="GBP Audit API", lifespan=lifespan)
 
-# Allows the React dev server to call this API. Change the origins before deploying.
+# Which websites may call this API: set ALLOWED_ORIGINS to change it
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=site.origins,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
     expose_headers=["Content-Disposition"],   # lets the frontend read the PDF file name
@@ -51,6 +61,45 @@ def get_llm(request: Request) -> openai.AsyncOpenAI:
 
 LLMDep = Annotated[openai.AsyncOpenAI, Depends(get_llm)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+LIMIT_MESSAGES = {
+    "guest_limit": "You have used today's free audits. Come back tomorrow.",
+    "site_limit": "All free audits for today are used up. Come back tomorrow.",
+}
+
+
+def client_ip(request: Request) -> str:
+    # Vercel overwrites this header, so visitors cannot fake it. Anywhere else they could, so ignore it.
+    if site.vercel:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "unknown"
+
+
+async def count_audit(request: Request) -> AsyncIterator[None]:
+    """Counts one audit against the daily limits and gives it back if the audit fails."""
+    usage: UsageStore = request.app.state.usage
+    visitor = visitor_key(client_ip(request), site.ip_hash_secret.get_secret_value())
+    day = today()
+    try:
+        blocked = await usage.reserve(visitor, day, site.guest_daily_limit, site.site_daily_limit)
+    except STORE_ERRORS:
+        logger.exception("Could not check the usage limits")
+        raise HTTPException(503, "The service is unavailable. Please try again.")
+    if blocked:
+        raise HTTPException(429, {"code": blocked, "message": LIMIT_MESSAGES[blocked]})
+    try:
+        yield
+    except Exception:
+        try:
+            await usage.refund(visitor, day)
+        except STORE_ERRORS:
+            logger.exception("Could not give the audit back")
+        raise
+
+
+CountAudit = Depends(count_audit)
 
 
 async def build_report(profile: ProfileInput, llm: openai.AsyncOpenAI, s: Settings) -> AuditReport:
@@ -81,7 +130,7 @@ async def build_report(profile: ProfileInput, llm: openai.AsyncOpenAI, s: Settin
     )
 
 
-@app.post("/audit", response_model=AuditReport)
+@app.post("/audit", response_model=AuditReport, dependencies=[CountAudit])
 async def audit(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> AuditReport:
     return await build_report(profile, llm, s)
 
@@ -95,7 +144,7 @@ def pdf_response(report: AuditReport) -> Response:
     )
 
 
-@app.post("/audit/pdf", response_class=Response, responses={200: {"content": {"application/pdf": {}}}})
+@app.post("/audit/pdf", response_class=Response, dependencies=[CountAudit], responses={200: {"content": {"application/pdf": {}}}})
 async def audit_pdf(profile: ProfileInput, llm: LLMDep, s: SettingsDep) -> Response:
     return pdf_response(await build_report(profile, llm, s))
 

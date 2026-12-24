@@ -4,6 +4,8 @@ const DEFAULT_PDF_NAME = "gbp-audit.pdf";
 
 const MESSAGES = {
   busy: "The AI service is busy, try again in a minute",
+  guest_limit: "You have used today's free audits. Come back tomorrow",
+  site_limit: "All free audits for today are used up. Come back tomorrow",
   network: "Cannot reach the server. Is the backend running?",
   timeout: "This took longer than 60 seconds. Please try again",
   validation: "Some details were not accepted. Check the form and try again",
@@ -55,7 +57,11 @@ async function post(path, body, readBody) {
       signal,
     });
     if (response.ok) return await readBody(response);
-    if (response.status === 429) throw new ApiError("busy");
+    if (response.status === 429) {
+      // Our own daily limits send a code; a busy AI service does not.
+      const code = (await response.json().catch(() => null))?.detail?.code;
+      throw new ApiError(code === "guest_limit" || code === "site_limit" ? code : "busy");
+    }
     if (response.status === 422) {
       throw new ApiError("validation", parseFieldErrors(await response.json().catch(() => null)));
     }

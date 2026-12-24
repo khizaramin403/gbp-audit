@@ -23,6 +23,11 @@ describe("error handling", () => {
     },
   );
 
+  it.each(["guest_limit", "site_limit"])("tells the %s apart from a busy AI service", async (code) => {
+    mockFetch(respond({ detail: { code, message: "x" } }, { status: 429 }));
+    await expect(createAudit({})).rejects.toMatchObject({ kind: code, message: expect.stringContaining("tomorrow") });
+  });
+
   it("maps 422 messages to field names", async () => {
     mockFetch(respond({ detail: [{ loc: ["body", "rating"], msg: "Too high" }] }, { status: 422 }));
     await expect(createAudit({})).rejects.toMatchObject({ kind: "validation", fieldErrors: { rating: "Too high" } });
