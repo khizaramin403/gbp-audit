@@ -2,7 +2,9 @@
 
 Scores a Google Business Profile out of 100, explains what to fix first, and turns the result into a PDF.
 
-![Start page](docs/home.jpg)
+**[Open the live site](https://gbp-audit-frontend.vercel.app)**. No account needed: click **Fill sample data**, then **Run audit**.
+
+[![Start page](docs/home.jpg)](https://gbp-audit-frontend.vercel.app)
 
 ![Audit result](docs/report.jpg)
 
@@ -13,6 +15,24 @@ Scores a Google Business Profile out of 100, explains what to fix first, and tur
 - Exports the report as a PDF without calling the AI again
 - Lets signed-in users save, reopen and delete their audits
 - Limits audits per day for guests, users and the whole site, counted safely in Postgres
+
+## How it works
+
+```mermaid
+flowchart LR
+    Visitor --> Site["React site"]
+    Site -->|sign in| Clerk
+    Site -->|audit details| API["FastAPI backend"]
+    API -->|checks the sign-in| Clerk
+    API -->|daily limits, saved audits| DB[("Neon Postgres")]
+    API -->|score and weak areas| AI["Groq AI"]
+    API -->|report or PDF| Site
+```
+
+1. The backend checks the visitor's daily limit: 2 audits for guests, 10 for signed-in users.
+2. Python rules work out the score. The AI only receives the result and writes the advice.
+3. If the AI fails, the audit is not counted.
+4. Signed-in users get the report saved under their own account. Nobody else can open it.
 
 ## Built with
 
